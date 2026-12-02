@@ -1,3 +1,13 @@
+## Unreleased
+
+### Added
+
+- iOS 26+: medications from the Health app - Fixes [#248](https://github.com/carp-dk/carp-health-flutter/issues/248), [#206](https://github.com/carp-dk/carp-health-flutter/issues/206):
+  - `requestMedicationsAuthorization()` shows HealthKit's per-medication sharing sheet, `getMedications()` returns the shared `HealthMedication`s and `isMedicationsAvailable()` tells whether the device has them
+  - `HealthDataType.MEDICATION_DOSE_EVENT` (read only) with `MedicationDoseEventHealthValue`: medication id, log status (taken, skipped, ...), schedule type, dose and scheduled quantities, scheduled date and unit
+  - `requestAuthorization` and `getRequestStatusForAuthorization` leave `MEDICATION_DOSE_EVENT` out, as HealthKit raises an exception for it
+- iOS: `getChangesToken` and `getChanges` track changes with HealthKit anchored queries, as on Android. Edited samples come back as a deletion and an upsert
+
 ## 14.0.0
 
 ### Added

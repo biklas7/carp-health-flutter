@@ -298,6 +298,18 @@ enum HealthDataType {
   ELECTRODERMAL_ACTIVITY,
   ELECTROCARDIOGRAM,
 
+  /// A dose of a medication the person tracks in the Health app: taken, skipped
+  /// or not logged ([MedicationDoseEventHealthValue]). iOS 26 and later, read
+  /// only: HealthKit lets apps read dose events but not write them.
+  ///
+  /// Access is per medication: request it with
+  /// [Health.requestMedicationsAuthorization], not [Health.requestAuthorization],
+  /// which leaves this type out because HealthKit raises an exception (crashing
+  /// the app) for it. [Health.getMedications] lists the medications the person
+  /// shared. Read doses with [Health.getHealthDataFromTypes] or track them with
+  /// [Health.getChangesToken] and [Health.getChanges].
+  MEDICATION_DOSE_EVENT,
+
   // Health Connect
 
   /// Energy burned, active and basal, in kilocalories: Health Connect's

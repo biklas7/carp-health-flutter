@@ -141,6 +141,7 @@ abstract final class TypeRules {
     HealthDataType.ATRIAL_FIBRILLATION_BURDEN,
     HealthDataType.EXERCISE_TIME,
     HealthDataType.INSULIN_DELIVERY,
+    HealthDataType.MEDICATION_DOSE_EVENT,
     HealthDataType.PERIPHERAL_PERFUSION_INDEX,
     HealthDataType.RESPIRATORY_RATE,
     HealthDataType.UNDERWATER_DEPTH,
