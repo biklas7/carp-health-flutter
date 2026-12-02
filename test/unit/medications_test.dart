@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:health/health.dart';
 
@@ -47,7 +48,7 @@ void main() {
     test('parses a dose event data point', () {
       final point = HealthDataPoint.fromHealthDataPoint(HealthDataType.MEDICATION_DOSE_EVENT, doseEventPoint(), null);
 
-      expect(point.unit, HealthDataUnit.COUNT);
+      expect(point.unit, HealthDataUnit.NO_UNIT);
       expect(point.uuid, 'dose-1');
       final value = point.value as MedicationDoseEventHealthValue;
       expect(value.medicationId, 'c0ffee');
@@ -205,8 +206,22 @@ void main() {
       expect(response.deletedRecordIds, ['dose-1']);
       final dose = response.upsertedDataPoints.single;
       expect(dose.type, HealthDataType.MEDICATION_DOSE_EVENT);
-      expect(dose.unit, HealthDataUnit.COUNT);
+      expect(dose.unit, HealthDataUnit.NO_UNIT);
       expect((dose.value as MedicationDoseEventHealthValue).logStatus, MedicationDoseLogStatus.TAKEN);
+    });
+
+    test('a platform error from a medications call names the dose type', () async {
+      final health = HealthOnIOS();
+      ctx.channel.whenSequence('getMedications', [PlatformException(code: 'PERMISSION_DENIED')]);
+
+      expect(
+        () => health.getMedications(),
+        throwsA(
+          isA<HealthException>()
+              .having((e) => e.dataType, 'dataType', HealthDataType.MEDICATION_DOSE_EVENT)
+              .having((e) => e.errorCode, 'errorCode', HealthErrorCode.permissionDenied),
+        ),
+      );
     });
 
     test('getMedicationDosesChanges rejects an empty token', () {

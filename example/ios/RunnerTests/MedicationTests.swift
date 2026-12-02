@@ -25,11 +25,13 @@ class MedicationTests: XCTestCase {
   }
 
   func testDoseEventsAreRegisteredFromIOS26() {
+    #if compiler(>=6.2)
     if #available(iOS 26.0, *) {
       XCTAssertEqual(plugin.dataTypesDict["MEDICATION_DOSE_EVENT"], HKObjectType.medicationDoseEventType())
-    } else {
-      XCTAssertNil(plugin.dataTypesDict["MEDICATION_DOSE_EVENT"])
+      return
     }
+    #endif
+    XCTAssertNil(plugin.dataTypesDict["MEDICATION_DOSE_EVENT"])
   }
 
   /// HealthKit raises an exception for read or write access to dose events with requestAuthorization.
@@ -44,6 +46,8 @@ class MedicationTests: XCTestCase {
     }
   }
 
+  /// Read access is undisclosed where the type exists and false where it does not; write access is never
+  /// granted.
   func testDoseEventPermissionsAreUnknownToReadAndNeverToWrite() throws {
     var replies = [Any?]()
     for access in [0, 1] {
@@ -51,7 +55,11 @@ class MedicationTests: XCTestCase {
         call: call("hasPermissions", ["MEDICATION_DOSE_EVENT"], [access]), result: { replies.append($0) }
       )
     }
-    XCTAssertNil(replies[0] as? Bool)
+    if plugin.dataTypesDict["MEDICATION_DOSE_EVENT"] != nil {
+      XCTAssertNil(replies[0] as? Bool)
+    } else {
+      XCTAssertEqual(replies[0] as? Bool, false)
+    }
     XCTAssertEqual(replies[1] as? Bool, false)
   }
 
@@ -75,7 +83,7 @@ class MedicationTests: XCTestCase {
   /// A token that cannot be read is reported as expired, with the token sent back, as Health Connect's
   /// getChanges does.
   func testDoseChangesReportAnUnreadableTokenAsExpired() throws {
-    guard #available(iOS 26.0, *) else { throw XCTSkip("Medications need iOS 26") }
+    guard HealthMedications.isAvailable else { throw XCTSkip("Medications need iOS 26 and Xcode 26") }
     var reply: [String: Any]?
     HealthMedications(healthStore: HKHealthStore()).getMedicationDosesChanges(
       call: FlutterMethodCall(methodName: "getMedicationDosesChanges", arguments: ["changesToken": "garbage"]),

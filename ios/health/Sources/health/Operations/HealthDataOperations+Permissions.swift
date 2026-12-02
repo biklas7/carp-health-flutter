@@ -28,8 +28,9 @@ extension HealthDataOperations {
 
         for (index, type) in types.enumerated() {
             // Apps can never write dose events, and HealthKit does not disclose read access.
+            // Where the type does not exist (before iOS 26, or built with an older Xcode) there is no access.
             if type == HealthConstants.MEDICATION_DOSE_EVENT {
-                result(permissions[index] == 0 ? nil : false)
+                result(dataTypesDict[type] != nil && permissions[index] == 0 ? nil : false)
                 return
             }
             guard let sampleType = dataTypesDict[type] else {

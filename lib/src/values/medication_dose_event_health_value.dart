@@ -40,8 +40,14 @@ enum MedicationDoseScheduleType {
 /// iOS 26 and later.
 ///
 /// HealthKit counts doses in the medication's own units, the [doseUnit]: for
-/// example `count` for one tablet or one injection. The strength of the
-/// medication (for example 500 mg per tablet) is not part of the dose.
+/// example `count` for one tablet or one injection, and millilitres for a
+/// liquid. [HealthDataPoint.unit] is [HealthDataUnit.NO_UNIT]: [doseUnit] is
+/// the unit of the dose. The strength of the medication (for example 500 mg
+/// per tablet) is not part of the dose.
+///
+/// The Health app does not mark the doses people log in it as user entered,
+/// so their [HealthDataPoint.recordingMethod] is
+/// [RecordingMethod.automatic]: [logStatus] tells how a dose was logged.
 @JsonSerializable(includeIfNull: false, explicitToJson: true)
 class MedicationDoseEventHealthValue extends HealthValue {
   /// The id of the dose's medication, as [HealthMedication.id]. Empty in the
@@ -65,7 +71,7 @@ class MedicationDoseEventHealthValue extends HealthValue {
   /// When the dose was scheduled. Null for an as-needed dose.
   DateTime? scheduledDate;
 
-  /// HealthKit's unit string for [doseQuantity] and [scheduledDoseQuantity], such as `count`.
+  /// HealthKit's unit string for [doseQuantity] and [scheduledDoseQuantity], such as `count` or `mL`.
   String doseUnit;
 
   MedicationDoseEventHealthValue({

@@ -32,9 +32,10 @@ class HealthMedications {
         result(HealthMedications.isAvailable)
     }
 
-    /// Shows the sheet where the person picks the medications the app may read. Replies true once
-    /// they confirm it and false if they cancel it. It does not tell which medications were picked:
-    /// read them with getMedications.
+    /// Asks HealthKit to show the sheet where the person picks the medications the app may read.
+    /// Replies true once HealthKit completed the request, whatever the person chose (cancelling the
+    /// sheet also replies true), and HealthKit may not show the sheet again for medications already
+    /// decided on. It does not tell which medications were picked: read them with getMedications.
     func requestMedicationsAuthorization(result: @escaping FlutterResult) {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
@@ -71,12 +72,10 @@ class HealthMedications {
             Task {
                 do {
                     let medications = try await descriptor.result(for: healthStore)
-                    let maps = try medications.map { try HealthMedications.medicationDictionary($0) }
+                    // A medication whose identifier cannot be read is left out, as its doses could not be
+                    // matched to it.
+                    let maps = medications.compactMap { try? HealthMedications.medicationDictionary($0) }
                     DispatchQueue.main.async { result(maps) }
-                } catch let error as PluginError {
-                    DispatchQueue.main.async {
-                        result(FlutterError(code: "HEALTH_ERROR", message: error.message, details: nil))
-                    }
                 } catch {
                     DispatchQueue.main.async {
                         if HealthUtilities.isNoData(error) {
@@ -179,7 +178,7 @@ class HealthMedications {
     private static func notSupported() -> FlutterError {
         FlutterError(
             code: "NOT_SUPPORTED",
-            message: "Medications are only available on iOS 26 and later",
+            message: "Medications need iOS 26 or later and the plugin built with Xcode 26 or later",
             details: nil
         )
     }
@@ -221,6 +220,8 @@ class HealthMedications {
                 "source_id": sample.sourceRevision.source.bundleIdentifier,
                 "source_name": sample.sourceRevision.source.name,
                 "device_model": sample.device?.model as Any,
+                // The Health app does not set HKMetadataKeyWasUserEntered on the doses people log, so
+                // they read as automatic; logStatus tells how a dose was logged.
                 "recording_method":
                     (sample.metadata?[HKMetadataKeyWasUserEntered] as? Bool == true)
                     ? HealthConstants.RecordingMethod.manual.rawValue
