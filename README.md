@@ -1133,7 +1133,7 @@ The [`example/`](example) folder contains a Material 3 Expressive app exercising
 | Destination | What it demonstrates |
 |---|---|
 | **Overview** | `getHealthConnectSdkStatus`, `deviceId`, `hasPermissions`, `requestAuthorization`, and today's highlights (`getTotalStepsInInterval`, `getHealthDataFromTypes` with `limit: 1`, `getHealthIntervalDataFromTypes`) |
-| **Read** | `getHealthDataFromTypes`, cancellable paged reads (`getHealthDataPages`), `removeDuplicates`, `getHealthDataByUUID`, Android incremental changes (`getChangesToken`, `getChanges`), and `deleteByUUID` |
+| **Read** | `getHealthDataFromTypes`, cancellable paged reads (`getHealthDataPages`), `removeDuplicates`, `getHealthDataByUUID`, incremental changes (`getChangesToken`, `getChanges`), and `deleteByUUID` |
 | **Insights** | `getHealthIntervalDataFromTypes` as an hourly, daily, or weekly bar chart, and `getTotalStepsInInterval` with and without manual entries |
 | **Write** | Step-by-step sample data creation and dedicated forms for every write and delete method, including workouts with swimming laps, workout routes, sleep sessions, and mindfulness sessions |
 | **Setup** | Health Connect SDK status and feature checks, authorization and iOS `getRequestStatusForAuthorization`, history/background permissions, Android runtime permissions, `pageSize`, and `isolateMode` |

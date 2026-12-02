@@ -156,7 +156,7 @@ void main() {
     expect(controller.canClearLocalCopy, isFalse);
   });
 
-  test('makes no calls on iOS, which has no changes API', () async {
+  test('calls the changes API on iOS too', () async {
     controller.dispose();
     capabilities.dispose();
     controller = create(HealthPlatformType.appleHealth);
@@ -164,8 +164,8 @@ void main() {
     await controller.createToken();
     await controller.fetchChanges();
 
-    expect(controller.isSupported, isFalse);
-    expect(health.tokenRequests, isEmpty);
-    expect(health.changeRequests, isEmpty);
+    expect(controller.isSupported, isTrue);
+    expect(health.tokenRequests, isNotEmpty);
+    expect(health.changeRequests, isNotEmpty);
   });
 }

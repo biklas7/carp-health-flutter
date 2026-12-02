@@ -73,6 +73,18 @@ void main() {
       expect(value.scheduledDate, isNull);
     });
 
+    test('json from a newer version with unknown values falls back to UNKNOWN', () {
+      final point = HealthDataPoint.fromHealthDataPoint(HealthDataType.MEDICATION_DOSE_EVENT, doseEventPoint(), null);
+      final json = point.value.toJson()
+        ..['logStatus'] = 'SOMETHING_NEW'
+        ..['scheduleType'] = 'SOMETHING_NEW';
+
+      final value = MedicationDoseEventHealthValue.fromJson(json);
+
+      expect(value.logStatus, MedicationDoseLogStatus.UNKNOWN);
+      expect(value.scheduleType, MedicationDoseScheduleType.UNKNOWN);
+    });
+
     test('round-trips through json', () {
       final point = HealthDataPoint.fromHealthDataPoint(HealthDataType.MEDICATION_DOSE_EVENT, doseEventPoint(), null);
 
@@ -116,6 +128,10 @@ void main() {
       expect(medications[1].name, 'Metformin');
       expect(medications[1].generalForm, MedicationGeneralForm.UNKNOWN);
       expect(medications[1].isArchived, isTrue);
+      expect(
+        HealthMedication.fromJson(medications[0].toJson()..['generalForm'] = 'SOMETHING_NEW').generalForm,
+        MedicationGeneralForm.UNKNOWN,
+      );
       expect(HealthMedication.fromJson(medications[0].toJson()), medications[0]);
     });
 
@@ -181,7 +197,25 @@ void main() {
       final health = HealthOnIOS()..pageSize = 500;
       ctx.channel.when('getChanges', {
         'changes': [
-          {'type': 'upsert', 'dataTypeKey': 'MEDICATION_DOSE_EVENT', 'dataPoint': doseEventPoint(uuid: 'dose-2')},
+          {
+            'type': 'upsert',
+            'dataTypeKey': 'MEDICATION_DOSE_EVENT',
+            'dataUnitKey': 'COUNT',
+            'dataPoint': doseEventPoint(uuid: 'dose-2'),
+          },
+          {
+            'type': 'upsert',
+            'dataTypeKey': 'BLOOD_GLUCOSE',
+            'dataUnitKey': 'MILLIMOLES_PER_LITER',
+            'dataPoint': {
+              'uuid': 'glucose-1',
+              'value': 5.5,
+              'date_from': 1764679192000,
+              'date_to': 1764679192000,
+              'source_id': 'app',
+              'source_name': 'App',
+            },
+          },
           {'type': 'delete', 'recordId': 'dose-1'},
         ],
         'nextChangesToken': 'ios1:next',
@@ -195,7 +229,9 @@ void main() {
       expect(args, {'changesToken': 'ios1:token', 'includeSelf': false, 'pageSize': 500});
       expect(response!.nextChangesToken, 'ios1:next');
       expect(response.deletedRecordIds, ['dose-1']);
-      final dose = response.upsertedDataPoints.single;
+      // The unit iOS read the values in, not today's default unit of the type.
+      expect(response.upsertedDataPoints.last.unit, HealthDataUnit.MILLIMOLES_PER_LITER);
+      final dose = response.upsertedDataPoints.first;
       expect(dose.type, HealthDataType.MEDICATION_DOSE_EVENT);
       expect((dose.value as MedicationDoseEventHealthValue).logStatus, MedicationDoseLogStatus.TAKEN);
     });

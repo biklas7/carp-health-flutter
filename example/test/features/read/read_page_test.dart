@@ -118,17 +118,12 @@ void main() {
     expect(find.text('Read page by page'), findsOneWidget, reason: 'the resync reads page by page');
   });
 
-  testWidgets('Changes explains on iOS that only Health Connect has it', (tester) async {
+  testWidgets('Changes is available on iOS too', (tester) async {
     services.dispose();
     services = testServices(health, platform: HealthPlatformType.appleHealth);
     await pumpPage(tester, section: ReadSection.changes);
 
-    expect(find.text('Health Connect only'), findsOneWidget);
-    expect(health.tokenRequests, isEmpty);
-
-    await tapText(tester, 'Go to Query');
-    await tester.pumpAndSettle();
-    expect(find.text('Read all at once'), findsOneWidget, reason: 'Query opens as it was');
+    expect(find.text('Health Connect only'), findsNothing);
   });
 
   testWidgets('looks up a record written in this session by its UUID', (tester) async {

@@ -63,8 +63,13 @@ class HealthClinicalCoding {
 /// the app: HealthKit's `HKUserAnnotatedMedication`. iOS 26 and later.
 @JsonSerializable(includeIfNull: false, explicitToJson: true)
 class HealthMedication {
-  /// A stable id for the medication, the [MedicationDoseEventHealthValue.medicationId]
+  /// An id for the medication, the [MedicationDoseEventHealthValue.medicationId]
   /// of its doses.
+  ///
+  /// HealthKit has no public id for medications, so this is derived from how
+  /// HealthKit archives its identifier. It matches doses to their medication,
+  /// but a later iOS version could change it: do not rely on it as a permanent
+  /// key across iOS updates.
   final String id;
 
   /// The name of the medication. For a medication picked from Apple's database
@@ -77,6 +82,7 @@ class HealthMedication {
   final String? nickname;
 
   /// The form of the medication.
+  @JsonKey(unknownEnumValue: MedicationGeneralForm.UNKNOWN)
   final MedicationGeneralForm generalForm;
 
   /// Whether the person archived the medication: they no longer take it.
@@ -85,8 +91,8 @@ class HealthMedication {
   /// Whether the medication has a schedule, with reminders.
   final bool hasSchedule;
 
-  /// Codes for the medication in clinical coding systems. Empty for a medication
-  /// the person typed in.
+  /// Codes for the medication in clinical coding systems, sorted by system and
+  /// code. Empty for a medication the person typed in.
   final List<HealthClinicalCoding> codings;
 
   const HealthMedication({

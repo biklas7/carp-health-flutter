@@ -6,7 +6,13 @@
   - `requestMedicationsAuthorization()` shows HealthKit's per-medication sharing sheet, `getMedications()` returns the shared `HealthMedication`s and `isMedicationsAvailable()` tells whether the device has them
   - `HealthDataType.MEDICATION_DOSE_EVENT` (read only) with `MedicationDoseEventHealthValue`: medication id, log status (taken, skipped, ...), schedule type, dose and scheduled quantities, scheduled date and unit
   - `requestAuthorization` and `getRequestStatusForAuthorization` leave `MEDICATION_DOSE_EVENT` out, as HealthKit raises an exception for it
-- iOS: `getChangesToken` and `getChanges` track changes with HealthKit anchored queries, as on Android. Edited samples come back as a deletion and an upsert
+
+### Changed
+
+- iOS: `getChangesToken` and `getChanges` now track changes with HealthKit anchored queries, as on Android, instead of returning `null` without calling the platform. Apps that used `null` to fall back to other reads on iOS should check their flow:
+  - they can throw a `HealthPlatformException`, for example `notSupported` for characteristics and `NUTRITION`
+  - an edited sample comes back as a deletion and an upsert with a new uuid
+  - a call returns at most `Health.pageSize` changes over all its types; `hasMore` says to call again
 
 ## 14.0.0
 

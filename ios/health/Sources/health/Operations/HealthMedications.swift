@@ -32,9 +32,9 @@ class HealthMedications {
         result(HealthMedications.isAvailable)
     }
 
-    /// Shows the sheet where the person picks the medications the app may read, and replies true
-    /// once they close it. It does not tell which medications were picked: read them with
-    /// getMedications.
+    /// Shows the sheet where the person picks the medications the app may read. Replies true once
+    /// they confirm it and false if they cancel it. It does not tell which medications were picked:
+    /// read them with getMedications.
     func requestMedicationsAuthorization(result: @escaping FlutterResult) {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
@@ -71,8 +71,12 @@ class HealthMedications {
             Task {
                 do {
                     let medications = try await descriptor.result(for: healthStore)
-                    let maps = medications.map { HealthMedications.medicationDictionary($0) }
+                    let maps = try medications.map { try HealthMedications.medicationDictionary($0) }
                     DispatchQueue.main.async { result(maps) }
+                } catch let error as PluginError {
+                    DispatchQueue.main.async {
+                        result(FlutterError(code: "HEALTH_ERROR", message: error.message, details: nil))
+                    }
                 } catch {
                     DispatchQueue.main.async {
                         if HealthUtilities.isNoData(error) {
@@ -100,16 +104,23 @@ class HealthMedications {
     #if compiler(>=6.2)
     /// A medication as the Dart side parses it.
     @available(iOS 26.0, *)
-    static func medicationDictionary(_ medication: HKUserAnnotatedMedication) -> [String: Any] {
+    static func medicationDictionary(_ medication: HKUserAnnotatedMedication) throws -> [String: Any] {
         let concept = medication.medication
+        guard let id = conceptId(concept.identifier) else {
+            throw PluginError(message: "Could not identify the medication \(concept.displayText)")
+        }
+        // relatedCodings is a set: sort it, so that two reads of a medication are equal.
+        let codings = concept.relatedCodings.sorted {
+            ($0.system, $0.code, $0.version ?? "") < ($1.system, $1.code, $1.version ?? "")
+        }
         return [
-            "id": conceptId(concept.identifier),
+            "id": id,
             "display_text": concept.displayText,
             "nickname": medication.nickname as Any,
             "general_form": generalFormName(concept.generalForm),
             "is_archived": medication.isArchived,
             "has_schedule": medication.hasSchedule,
-            "codings": concept.relatedCodings.map { coding -> [String: Any] in
+            "codings": codings.map { coding -> [String: Any] in
                 ["system": coding.system, "version": coding.version as Any, "code": coding.code]
             },
         ]
@@ -132,7 +143,7 @@ class HealthMedications {
                     ? HealthConstants.RecordingMethod.manual.rawValue
                     : HealthConstants.RecordingMethod.automatic.rawValue,
                 "metadata": HealthUtilities.sanitizeMetadata(sample.metadata),
-                "medication_id": conceptId(sample.medicationConceptIdentifier),
+                "medication_id": conceptId(sample.medicationConceptIdentifier) as Any,
                 "log_status": logStatusName(sample.logStatus),
                 "schedule_type": scheduleTypeName(sample.scheduleType),
                 "dose_quantity": sample.doseQuantity as Any,
@@ -143,13 +154,15 @@ class HealthMedications {
         }
     }
 
-    /// A stable id for a medication: the SHA-256 of its archived HKHealthConceptIdentifier, which is
-    /// the same for a medication and for each of its dose events. HealthKit has no public string id.
+    /// An id for a medication: the SHA-256 of its archived HKHealthConceptIdentifier, which is the
+    /// same for a medication and for each of its dose events. HealthKit has no public string id, so
+    /// the id relies on how HealthKit archives the identifier, which a later iOS version may change:
+    /// use it to match doses to medications, not as a permanent key. Nil if archiving fails.
     @available(iOS 26.0, *)
-    static func conceptId(_ identifier: HKHealthConceptIdentifier) -> String {
+    static func conceptId(_ identifier: HKHealthConceptIdentifier) -> String? {
         guard let data = try? NSKeyedArchiver.archivedData(withRootObject: identifier, requiringSecureCoding: true)
         else {
-            return ""
+            return nil
         }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

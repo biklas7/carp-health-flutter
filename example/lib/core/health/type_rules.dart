@@ -75,6 +75,7 @@ abstract final class TypeRules {
     HealthDataType.WALKING_ASYMMETRY_PERCENTAGE,
     HealthDataType.APPLE_WALKING_STEADINESS,
     HealthDataType.APPLE_SLEEPING_BREATHING_DISTURBANCES,
+    HealthDataType.MEDICATION_DOSE_EVENT,
   };
 
   /// HealthKit characteristics, one value each that the user sets in the Health app. Only read

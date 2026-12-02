@@ -21,7 +21,8 @@ extension HealthDataReader {
 
         var entries = [ChangesToken.Entry]()
         for (index, key) in types.enumerated() {
-            guard let sampleType = dataTypesDict[key] else {
+            // A meal is read as one of its food samples, whose uuid is not the one its deletion carries.
+            guard key != HealthConstants.NUTRITION, let sampleType = dataTypesDict[key] else {
                 result(FlutterError(
                     code: "NOT_SUPPORTED",
                     message: "Data type \(key) is not available on this device or cannot be tracked for changes",
@@ -51,10 +52,13 @@ extension HealthDataReader {
                 type: sampleType, predicate: nothing, anchor: nil, limit: HKObjectQueryNoLimit
             ) { _, _, _, anchor, error in
                 lock.lock()
-                if let error, !HealthUtilities.isNoData(error) {
+                if let error {
                     failure = error
-                } else {
+                } else if let anchor {
                     entries[index].anchor = anchor
+                } else {
+                    // Without an anchor the token would replay the whole history.
+                    failure = PluginError(message: "HealthKit returned no anchor for \(entries[index].key)")
                 }
                 lock.unlock()
                 group.leave()
@@ -63,7 +67,11 @@ extension HealthDataReader {
         }
         group.notify(queue: .main) {
             if let failure {
-                result(HealthUtilities.flutterError(for: failure, operation: "creating a changes token"))
+                if let pluginError = failure as? PluginError {
+                    result(FlutterError(code: "HEALTH_ERROR", message: pluginError.message, details: nil))
+                } else {
+                    result(HealthUtilities.flutterError(for: failure, operation: "creating a changes token"))
+                }
                 return
             }
             result(ChangesToken(entries: entries).encode())
@@ -71,8 +79,10 @@ extension HealthDataReader {
     }
 
     /// Replies the changes since 'changesToken': ['changes': [...], 'nextChangesToken': token,
-    /// 'hasMore': bool, 'changesTokenExpired': bool], as Health Connect's getChanges. Each type
-    /// returns at most 'pageSize' changes per call; 'hasMore' says to call again with the next token.
+    /// 'hasMore': bool, 'changesTokenExpired': bool], as Health Connect's getChanges. A call returns
+    /// at most 'pageSize' changes over all its types (fewer for ECGs and workout routes, see
+    /// pageCaps); 'hasMore' says to call again with the next token. Replies go out from HealthKit's
+    /// queues, as getDataPage's do.
     /// Samples written by this app are left out unless 'includeSelf' is true; deletions carry no
     /// source, so they are always included.
     func getChanges(call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -89,7 +99,12 @@ extension HealthDataReader {
 
         // A token this version cannot read, or one for a type this device no longer has, must be replaced.
         guard let token = ChangesToken.decode(tokenString),
-              token.entries.allSatisfy({ dataTypesDict[$0.key] != nil })
+              token.entries.allSatisfy({ entry in
+                  guard let sampleType = dataTypesDict[entry.key], entry.anchor != nil else { return false }
+                  return incompatibleUnitError(
+                      sampleType, unit: entry.unit.flatMap { unitDict[$0] }, dataTypeKey: entry.key, unitKey: entry.unit
+                  ) == nil
+              })
         else {
             result([
                 "changes": [Any](),
@@ -105,18 +120,17 @@ extension HealthDataReader {
         var changes = [[String: Any]]()
         var deletedIds = Set<String>()
         var hasMore = false
+        var remaining = pageSize
 
         // One type after the other, so the replies keep the types' order.
         func next(_ index: Int) {
             guard index < entries.count else {
-                DispatchQueue.main.async {
-                    result([
-                        "changes": changes,
-                        "nextChangesToken": ChangesToken(entries: entries).encode(),
-                        "hasMore": hasMore,
-                        "changesTokenExpired": false,
-                    ] as [String: Any])
-                }
+                result([
+                    "changes": changes,
+                    "nextChangesToken": ChangesToken(entries: entries).encode(),
+                    "hasMore": hasMore,
+                    "changesTokenExpired": false,
+                ] as [String: Any])
                 return
             }
             let entry = entries[index]
@@ -124,23 +138,31 @@ extension HealthDataReader {
                 next(index + 1)
                 return
             }
+            // The page is full: this type keeps its anchor for the next call.
+            guard remaining > 0 else {
+                hasMore = true
+                next(index + 1)
+                return
+            }
+            let limit = min(remaining, HealthDataReader.pageCaps[entry.key] ?? HealthDataReader.maxPageSize)
             let unit = entry.unit.flatMap { unitDict[$0] }
             // Sleep stages and headache severities share one category type.
             let predicate = CategoryValues(entry.key)?.predicate
             let query = HKAnchoredObjectQuery(
-                type: sampleType, predicate: predicate, anchor: entry.anchor, limit: pageSize
+                type: sampleType, predicate: predicate, anchor: entry.anchor, limit: limit
             ) { _, samplesOrNil, deletedOrNil, newAnchor, error in
                 if let error, !HealthUtilities.isNoData(error) {
-                    DispatchQueue.main.async {
-                        result(HealthUtilities.flutterError(for: error, operation: "getting changes"))
-                    }
+                    result(HealthUtilities.flutterError(for: error, operation: "getting changes"))
                     return
                 }
                 let samples = (samplesOrNil ?? []).filter {
                     includeSelf || $0.sourceRevision.source.bundleIdentifier != ownBundleId
                 }
                 let deleted = deletedOrNil ?? []
-                if (samplesOrNil?.count ?? 0) + deleted.count >= pageSize {
+                // The limit counts samples and deleted objects together.
+                let returned = (samplesOrNil?.count ?? 0) + deleted.count
+                remaining -= returned
+                if returned >= limit {
                     hasMore = true
                 }
                 self.convertSamples(
@@ -149,7 +171,9 @@ extension HealthDataReader {
                     switch converted {
                     case let .success(points):
                         for point in points {
-                            changes.append(["type": "upsert", "dataTypeKey": entry.key, "dataPoint": point])
+                            var change: [String: Any] = ["type": "upsert", "dataTypeKey": entry.key, "dataPoint": point]
+                            if let unit = entry.unit { change["dataUnitKey"] = unit }
+                            changes.append(change)
                         }
                         // Types sharing a HealthKit type report the same deletions.
                         for object in deleted where deletedIds.insert("\(object.uuid)").inserted {
@@ -160,9 +184,7 @@ extension HealthDataReader {
                         }
                         next(index + 1)
                     case let .failure(error):
-                        DispatchQueue.main.async {
-                            result(HealthUtilities.flutterError(for: error, operation: "getting changes"))
-                        }
+                        result(HealthUtilities.flutterError(for: error, operation: "getting changes"))
                     }
                 }
             }

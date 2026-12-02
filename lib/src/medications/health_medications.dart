@@ -13,6 +13,11 @@ part of '../../health.dart';
 ///     with [Health.getHealthDataFromTypes] or tracked with
 ///     [Health.getChangesToken] and [Health.getChanges].
 ///
+/// A changes token only returns what changes after it was made. The past doses
+/// of a medication shared later come before it, so after each authorization
+/// make a new token first, then read the doses again, and drop the ones the
+/// app already has by their uuid.
+///
 /// Health Connect has no medications, so on Android [isMedicationsAvailable]
 /// is false and the other methods throw a [HealthException] with
 /// [HealthErrorCode.notSupported].
@@ -24,9 +29,10 @@ mixin HealthMedications on _HealthReadSupport {
     return await _invoke<bool>('isMedicationsAvailable', null) ?? false;
   }
 
-  /// Shows the sheet where the person picks the medications the app may read,
-  /// and returns once they close it. HealthKit shows the sheet every time this
-  /// is called, so only call it when the person asks to share medications.
+  /// Shows the sheet where the person picks the medications the app may read.
+  /// Returns true once they confirm it and false if they cancel it. HealthKit
+  /// shows the sheet every time this is called, so only call it when the person
+  /// asks to share medications.
   ///
   /// The result does not tell which medications were shared: read them with
   /// [getMedications]. Throws a [HealthException] with

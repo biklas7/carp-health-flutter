@@ -305,21 +305,26 @@ Map<String, dynamic> _$HealthClinicalCodingToJson(
   'code': instance.code,
 };
 
-HealthMedication _$HealthMedicationFromJson(
-  Map<String, dynamic> json,
-) => HealthMedication(
-  id: json['id'] as String,
-  displayText: json['displayText'] as String,
-  nickname: json['nickname'] as String?,
-  generalForm: $enumDecode(_$MedicationGeneralFormEnumMap, json['generalForm']),
-  isArchived: json['isArchived'] as bool,
-  hasSchedule: json['hasSchedule'] as bool,
-  codings:
-      (json['codings'] as List<dynamic>?)
-          ?.map((e) => HealthClinicalCoding.fromJson(e as Map<String, dynamic>))
-          .toList() ??
-      const [],
-);
+HealthMedication _$HealthMedicationFromJson(Map<String, dynamic> json) =>
+    HealthMedication(
+      id: json['id'] as String,
+      displayText: json['displayText'] as String,
+      nickname: json['nickname'] as String?,
+      generalForm: $enumDecode(
+        _$MedicationGeneralFormEnumMap,
+        json['generalForm'],
+        unknownValue: MedicationGeneralForm.UNKNOWN,
+      ),
+      isArchived: json['isArchived'] as bool,
+      hasSchedule: json['hasSchedule'] as bool,
+      codings:
+          (json['codings'] as List<dynamic>?)
+              ?.map(
+                (e) => HealthClinicalCoding.fromJson(e as Map<String, dynamic>),
+              )
+              .toList() ??
+          const [],
+    );
 
 Map<String, dynamic> _$HealthMedicationToJson(HealthMedication instance) =>
     <String, dynamic>{
@@ -488,10 +493,15 @@ MedicationDoseEventHealthValue _$MedicationDoseEventHealthValueFromJson(
   Map<String, dynamic> json,
 ) => MedicationDoseEventHealthValue(
   medicationId: json['medicationId'] as String,
-  logStatus: $enumDecode(_$MedicationDoseLogStatusEnumMap, json['logStatus']),
+  logStatus: $enumDecode(
+    _$MedicationDoseLogStatusEnumMap,
+    json['logStatus'],
+    unknownValue: MedicationDoseLogStatus.UNKNOWN,
+  ),
   scheduleType: $enumDecode(
     _$MedicationDoseScheduleTypeEnumMap,
     json['scheduleType'],
+    unknownValue: MedicationDoseScheduleType.UNKNOWN,
   ),
   doseQuantity: (json['doseQuantity'] as num?)?.toDouble(),
   scheduledDoseQuantity: (json['scheduledDoseQuantity'] as num?)?.toDouble(),

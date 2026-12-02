@@ -13,7 +13,12 @@ mixin HealthChangeTracking on _HealthReadSupport {
   /// Health Connect or HealthKit reports an error, for example
   /// [HealthErrorCode.rateLimitExceeded] when the Health Connect API quota is
   /// used up, or [HealthErrorCode.notSupported] for a type this device does not
-  /// have or that cannot be tracked, such as a characteristic on iOS.
+  /// have or that cannot be tracked on iOS: a characteristic, or [HealthDataType.NUTRITION].
+  ///
+  /// The token only covers what changes after this call. To sync from an
+  /// earlier date without a gap, make the token first, then read the earlier
+  /// data, and drop what the app already has by uuid. Returns null only if the
+  /// platform replies without a token.
   Future<String?> getChangesToken({required List<HealthDataType> types}) async {
     await _checkIfHealthConnectAvailableOnAndroid();
     if (types.isEmpty) {
@@ -51,7 +56,15 @@ mixin HealthChangeTracking on _HealthReadSupport {
   /// comes back as the deletion of the old sample and an upsert of the new
   /// one, which has a new uuid. With [includeSelf] false, samples this app
   /// wrote are left out; deletions are always included, since HealthKit does
-  /// not say which app wrote a deleted sample.
+  /// not say which app wrote a deleted sample. On iOS a token only returns
+  /// data that was readable when it was made or that is added later: after
+  /// read access is granted for more data, read it again and make a new token.
+  /// HealthKit may also drop the record of old deletions, so poll regularly.
+  /// Types that share one HealthKit type, such as the sleep stages or the
+  /// headache severities, also report the deletions of each other's samples,
+  /// as a deletion does not say which of them it was.
+  ///
+  /// Returns null only if the platform replies without a response.
   ///
   /// [HealthChangesResponse.changesTokenExpired] means the token can no longer
   /// be used: read the data since your last sync (for example with

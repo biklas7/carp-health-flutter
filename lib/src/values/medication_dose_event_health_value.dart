@@ -44,13 +44,16 @@ enum MedicationDoseScheduleType {
 /// medication (for example 500 mg per tablet) is not part of the dose.
 @JsonSerializable(includeIfNull: false, explicitToJson: true)
 class MedicationDoseEventHealthValue extends HealthValue {
-  /// The id of the dose's medication, as [HealthMedication.id].
+  /// The id of the dose's medication, as [HealthMedication.id]. Empty in the
+  /// unlikely case HealthKit's identifier for it could not be read.
   String medicationId;
 
   /// How the dose was logged.
+  @JsonKey(unknownEnumValue: MedicationDoseLogStatus.UNKNOWN)
   MedicationDoseLogStatus logStatus;
 
   /// Whether the dose was scheduled or taken as needed.
+  @JsonKey(unknownEnumValue: MedicationDoseScheduleType.UNKNOWN)
   MedicationDoseScheduleType scheduleType;
 
   /// The amount taken, in [doseUnit]. Null when the dose was not taken.

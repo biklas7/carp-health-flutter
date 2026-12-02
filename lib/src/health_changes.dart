@@ -37,10 +37,11 @@ class HealthChange {
     if (rawPoint != null) {
       rawDataPoint = Map<String, dynamic>.from(rawPoint);
       if (dataTypeKey != null && resolvedDataType != null) {
+        // iOS says which unit the values are in, the type's default unit when the token was made.
         dataPoint = HealthDataPoint.fromHealthDataPoint(
           resolvedDataType,
           rawDataPoint,
-          null,
+          map['dataUnitKey'] as String?,
           sourceDeviceId: sourceDeviceId,
         );
       }

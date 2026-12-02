@@ -305,7 +305,8 @@ enum HealthDataType {
   /// Access is per medication: request it with
   /// [Health.requestMedicationsAuthorization], not [Health.requestAuthorization],
   /// which leaves this type out because HealthKit raises an exception (crashing
-  /// the app) for it. [Health.getMedications] lists the medications the person
+  /// the app) for it: a [Health.requestAuthorization] for this type alone
+  /// returns false. [Health.getMedications] lists the medications the person
   /// shared. Read doses with [Health.getHealthDataFromTypes] or track them with
   /// [Health.getChangesToken] and [Health.getChanges].
   MEDICATION_DOSE_EVENT,
