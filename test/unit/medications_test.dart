@@ -177,63 +177,59 @@ void main() {
     });
   });
 
-  group('Changes on iOS', () {
-    test('getChangesToken sends the default unit of each type', () async {
+  group('Dose changes', () {
+    test('getMedicationDosesChangesToken returns the platform token', () async {
       final health = HealthOnIOS();
-      ctx.channel.when('getChangesToken', 'ios1:token');
+      ctx.channel.when('getMedicationDosesChangesToken', 'dose1:token');
 
-      final token = await health.getChangesToken(
-        types: [HealthDataType.MEDICATION_DOSE_EVENT, HealthDataType.BLOOD_GLUCOSE, HealthDataType.BODY_MASS_INDEX],
-      );
-
-      expect(token, 'ios1:token');
-      final args = Map<String, dynamic>.from(ctx.channel.lastCallFor('getChangesToken')!.arguments as Map);
-      // HealthKit stores BMI, so it is not replaced by weight and height as on Android.
-      expect(args['types'], ['MEDICATION_DOSE_EVENT', 'BLOOD_GLUCOSE', 'BODY_MASS_INDEX']);
-      expect(args['units'], ['COUNT', 'MILLIGRAM_PER_DECILITER', 'NO_UNIT']);
+      expect(await health.getMedicationDosesChangesToken(), 'dose1:token');
     });
 
-    test('getChanges sends the page size and parses dose upserts and deletions', () async {
+    test('getMedicationDosesChanges sends the page size and parses upserts and deletions', () async {
       final health = HealthOnIOS()..pageSize = 500;
-      ctx.channel.when('getChanges', {
+      ctx.channel.when('getMedicationDosesChanges', {
         'changes': [
-          {
-            'type': 'upsert',
-            'dataTypeKey': 'MEDICATION_DOSE_EVENT',
-            'dataUnitKey': 'COUNT',
-            'dataPoint': doseEventPoint(uuid: 'dose-2'),
-          },
-          {
-            'type': 'upsert',
-            'dataTypeKey': 'BLOOD_GLUCOSE',
-            'dataUnitKey': 'MILLIMOLES_PER_LITER',
-            'dataPoint': {
-              'uuid': 'glucose-1',
-              'value': 5.5,
-              'date_from': 1764679192000,
-              'date_to': 1764679192000,
-              'source_id': 'app',
-              'source_name': 'App',
-            },
-          },
+          {'type': 'upsert', 'dataTypeKey': 'MEDICATION_DOSE_EVENT', 'dataPoint': doseEventPoint(uuid: 'dose-2')},
           {'type': 'delete', 'recordId': 'dose-1'},
         ],
-        'nextChangesToken': 'ios1:next',
+        'nextChangesToken': 'dose1:next',
         'hasMore': false,
         'changesTokenExpired': false,
       });
 
-      final response = await health.getChanges(changesToken: 'ios1:token');
+      final response = await health.getMedicationDosesChanges(changesToken: 'dose1:token');
 
-      final args = Map<String, dynamic>.from(ctx.channel.lastCallFor('getChanges')!.arguments as Map);
-      expect(args, {'changesToken': 'ios1:token', 'includeSelf': false, 'pageSize': 500});
-      expect(response!.nextChangesToken, 'ios1:next');
+      final args = Map<String, dynamic>.from(ctx.channel.lastCallFor('getMedicationDosesChanges')!.arguments as Map);
+      expect(args, {'changesToken': 'dose1:token', 'pageSize': 500});
+      expect(response.nextChangesToken, 'dose1:next');
       expect(response.deletedRecordIds, ['dose-1']);
-      // The unit iOS read the values in, not today's default unit of the type.
-      expect(response.upsertedDataPoints.last.unit, HealthDataUnit.MILLIMOLES_PER_LITER);
-      final dose = response.upsertedDataPoints.first;
+      final dose = response.upsertedDataPoints.single;
       expect(dose.type, HealthDataType.MEDICATION_DOSE_EVENT);
+      expect(dose.unit, HealthDataUnit.COUNT);
       expect((dose.value as MedicationDoseEventHealthValue).logStatus, MedicationDoseLogStatus.TAKEN);
+    });
+
+    test('getMedicationDosesChanges rejects an empty token', () {
+      expect(() => HealthOnIOS().getMedicationDosesChanges(changesToken: ''), throwsA(isA<ArgumentError>()));
+    });
+
+    test('dose changes are not available on Android, without a platform call', () async {
+      expect(
+        () => ctx.health.getMedicationDosesChangesToken(),
+        throwsA(isA<HealthException>().having((e) => e.errorCode, 'errorCode', HealthErrorCode.notSupported)),
+      );
+      expect(
+        () => ctx.health.getMedicationDosesChanges(changesToken: 'dose1:token'),
+        throwsA(isA<HealthException>().having((e) => e.errorCode, 'errorCode', HealthErrorCode.notSupported)),
+      );
+      expect(ctx.channel.calls, isEmpty);
+    });
+
+    test('the generic changes API stays Android only', () async {
+      final health = HealthOnIOS();
+
+      expect(await health.getChangesToken(types: [HealthDataType.MEDICATION_DOSE_EVENT]), isNull);
+      expect(ctx.channel.calls, isEmpty);
     });
   });
 }

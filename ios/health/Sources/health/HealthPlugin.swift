@@ -90,12 +90,6 @@ public class HealthPlugin: NSObject, FlutterPlugin {
         case "getTotalStepsInInterval":
             healthDataReader.getTotalStepsInInterval(call: call, result: result)
 
-        case "getChangesToken":
-            healthDataReader.getChangesToken(call: call, result: result)
-
-        case "getChanges":
-            healthDataReader.getChanges(call: call, result: result)
-
         case "isMedicationsAvailable":
             healthMedications.isMedicationsAvailable(result: result)
 
@@ -104,6 +98,12 @@ public class HealthPlugin: NSObject, FlutterPlugin {
 
         case "getMedications":
             healthMedications.getMedications(call: call, result: result)
+
+        case "getMedicationDosesChangesToken":
+            healthMedications.getMedicationDosesChangesToken(result: result)
+
+        case "getMedicationDosesChanges":
+            healthMedications.getMedicationDosesChanges(call: call, result: result)
 
         case "writeData":
             do {

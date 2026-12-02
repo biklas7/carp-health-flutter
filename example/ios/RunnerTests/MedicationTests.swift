@@ -4,8 +4,8 @@ import XCTest
 
 @testable import health
 
-/// Medication dose events, which HealthKit lets apps read per medication only, and the changes token
-/// of iOS change tracking.
+/// Medication dose events, which HealthKit lets apps read per medication only, and their changes
+/// token.
 class MedicationTests: XCTestCase {
   private let plugin: HealthPlugin = {
     let plugin = HealthPlugin()
@@ -55,66 +55,34 @@ class MedicationTests: XCTestCase {
     XCTAssertEqual(replies[1] as? Bool, false)
   }
 
-  func testChangesTokenRoundTrips() throws {
-    let token = ChangesToken(entries: [
-      .init(key: "STEPS", unit: "COUNT", anchor: HKQueryAnchor(fromValue: 42)),
-      .init(key: "SLEEP_DEEP", unit: nil, anchor: HKQueryAnchor(fromValue: 7)),
-    ])
+  func testDoseChangesTokenRoundTrips() throws {
+    let token = try XCTUnwrap(DoseChangesToken.encode(HKQueryAnchor(fromValue: 42)))
 
-    let encoded = token.encode()
-    XCTAssertTrue(encoded.hasPrefix("ios1:"))
-    let decoded = try XCTUnwrap(ChangesToken.decode(encoded))
-
-    XCTAssertEqual(decoded.entries.map(\.key), ["STEPS", "SLEEP_DEEP"])
-    XCTAssertEqual(decoded.entries.map(\.unit), ["COUNT", nil])
-    XCTAssertEqual(decoded.entries.compactMap(\.anchor), [HKQueryAnchor(fromValue: 42), HKQueryAnchor(fromValue: 7)])
+    XCTAssertTrue(token.hasPrefix("dose1:"))
+    XCTAssertEqual(DoseChangesToken.decode(token), HKQueryAnchor(fromValue: 42))
   }
 
-  func testMalformedChangesTokensAreRejected() {
+  func testMalformedDoseChangesTokensAreRejected() {
     let malformed = [
-      "", "token-from-android", "ios1:", "ios1:not-base64!",
-      "ios1:" + Data("{}".utf8).base64EncodedString(),
-      "ios1:" + Data("[]".utf8).base64EncodedString(),
-      "ios1:" + Data(#"[{"unit":"COUNT"}]"#.utf8).base64EncodedString(),
-      "ios1:" + Data(#"[{"key":"STEPS","anchor":"bm90IGFuIGFuY2hvcg=="}]"#.utf8).base64EncodedString(),
+      "", "token-from-android", "dose1:", "dose1:not-base64!",
+      "dose1:" + Data("not an anchor".utf8).base64EncodedString(),
     ]
     for token in malformed {
-      XCTAssertNil(ChangesToken.decode(token), token)
+      XCTAssertNil(DoseChangesToken.decode(token), token)
     }
   }
 
-  /// A token that cannot be read is reported as expired, with the token sent back, as on Android.
-  func testGetChangesReportsAnUnreadableTokenAsExpired() {
-    let reader = HealthDataReader(
-      healthStore: HKHealthStore(), dataTypesDict: plugin.dataTypesDict,
-      dataQuantityTypesDict: plugin.dataQuantityTypesDict, unitDict: plugin.unitDict,
-      workoutActivityTypeMap: plugin.workoutActivityTypeMap, characteristicsTypesDict: plugin.characteristicsTypesDict
+  /// A token that cannot be read is reported as expired, with the token sent back, as Health Connect's
+  /// getChanges does.
+  func testDoseChangesReportAnUnreadableTokenAsExpired() throws {
+    guard #available(iOS 26.0, *) else { throw XCTSkip("Medications need iOS 26") }
+    var reply: [String: Any]?
+    HealthMedications(healthStore: HKHealthStore()).getMedicationDosesChanges(
+      call: FlutterMethodCall(methodName: "getMedicationDosesChanges", arguments: ["changesToken": "garbage"]),
+      result: { reply = $0 as? [String: Any] }
     )
-    // STEPS read in a unit that cannot express it would crash HealthKit, so the token is refused.
-    let wrongUnit = ChangesToken(entries: [.init(key: "STEPS", unit: "KILOGRAM", anchor: HKQueryAnchor(fromValue: 1))])
-    for token in ["garbage", wrongUnit.encode()] {
-      var reply: [String: Any]?
-      reader.getChanges(
-        call: FlutterMethodCall(methodName: "getChanges", arguments: ["changesToken": token]),
-        result: { reply = $0 as? [String: Any] }
-      )
-      XCTAssertEqual(reply?["changesTokenExpired"] as? Bool, true, token)
-      XCTAssertEqual(reply?["nextChangesToken"] as? String, token)
-      XCTAssertEqual((reply?["changes"] as? [Any])?.count, 0)
-    }
-  }
-
-  func testNutritionCannotBeTrackedForChanges() {
-    let reader = HealthDataReader(
-      healthStore: HKHealthStore(), dataTypesDict: plugin.dataTypesDict,
-      dataQuantityTypesDict: plugin.dataQuantityTypesDict, unitDict: plugin.unitDict,
-      workoutActivityTypeMap: plugin.workoutActivityTypeMap, characteristicsTypesDict: plugin.characteristicsTypesDict
-    )
-    var reply: Any?
-    reader.getChangesToken(
-      call: FlutterMethodCall(methodName: "getChangesToken", arguments: ["types": ["NUTRITION"], "units": ["NO_UNIT"]]),
-      result: { reply = $0 }
-    )
-    XCTAssertEqual((reply as? FlutterError)?.code, "NOT_SUPPORTED")
+    XCTAssertEqual(reply?["changesTokenExpired"] as? Bool, true)
+    XCTAssertEqual(reply?["nextChangesToken"] as? String, "garbage")
+    XCTAssertEqual((reply?["changes"] as? [Any])?.count, 0)
   }
 }

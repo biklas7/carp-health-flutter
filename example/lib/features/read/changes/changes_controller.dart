@@ -13,7 +13,7 @@ import 'changes_summary.dart';
 import 'synced_records.dart';
 
 /// Holds the types to follow, the changes token and the local copy; makes the two plugin calls. The
-/// Changes section listens. On iOS the token holds HealthKit anchors instead of a Health Connect token.
+/// Changes section listens. On iOS, which has no changes API, every call is skipped ([isSupported]).
 class ChangesController extends ChangeNotifier {
   /// Creates the controller, calling the plugin through [health] on the platform [capabilities] describes,
   /// and following steps and workouts (those of them in [available]) to start with, as the old example did.
@@ -49,8 +49,8 @@ class ChangesController extends ChangeNotifier {
   final List<ChangeEntry> _recent = [];
   bool _disposed = false;
 
-  /// Whether the platform has the changes API: Health Connect and HealthKit both do.
-  bool get isSupported => true;
+  /// Whether the platform has the changes API: Health Connect does, and on iOS both calls return null.
+  bool get isSupported => capabilities.isAndroid;
 
   /// The types a new token follows (`types` of `getChangesToken`).
   Set<HealthDataType> get types => _types;
@@ -106,7 +106,7 @@ class ChangesController extends ChangeNotifier {
   /// Whether a call runs.
   bool get isBusy => _tokenRequest.isLoading || _sync.isLoading;
 
-  /// Whether a token can be made: with types chosen, while no call runs.
+  /// Whether a token can be made: on Android, with types chosen, while no call runs.
   bool get canCreateToken => isSupported && !isBusy && _types.isNotEmpty;
 
   /// Whether changes can be fetched: there is a token that has not expired and no call runs.

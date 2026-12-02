@@ -5,7 +5,7 @@
 ///   `recordingMethodsToFilter`), `Health.getHealthDataPages` (a lazy, cancellable stream of pages with
 ///   `pageSize` and, on Android, `readPermissionDenied`) and `Health.removeDuplicates`.
 /// * Lookup: `Health.getHealthDataByUUID`, for one record, such as one this app just wrote.
-/// * Changes: `Health.getChangesToken` and `Health.getChanges`, applied to a local copy.
+/// * Changes (Android): `Health.getChangesToken` and `Health.getChanges`, applied to a local copy.
 ///
 /// Each section has its own controller ([QueryController], [LookupController], [ChangesController]) that
 /// makes the plugin calls; this page creates them and disposes of them.

@@ -1,4 +1,4 @@
-/// Read > Changes: following what was added, changed and deleted in Health Connect or HealthKit.
+/// Read > Changes (Android only): following what was added, changed and deleted in Health Connect.
 ///
 /// Demonstrates `Health.getChangesToken` (a token for chosen types) and `Health.getChanges` (the changes
 /// since a token, one page per call, called again with each `nextChangesToken` while `hasMore`), with
@@ -39,6 +39,22 @@ class ChangesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!controller.isSupported) {
+      return SliverToBoxAdapter(
+        child: EmptyState(
+          icon: Icons.sync_disabled,
+          shape: ExpressiveShape.cookie6,
+          title: 'Health Connect only',
+          message: 'Incremental change sync is available on Android.',
+          // No types: Query keeps the types the user chose there.
+          action: FilledButton.tonalIcon(
+            onPressed: () => onReadInQuery(const {}),
+            icon: const Icon(Icons.manage_search),
+            label: const Text('Go to Query'),
+          ),
+        ),
+      );
+    }
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) => SliverMainAxisGroup(

@@ -11,7 +11,7 @@ enum ReadSection {
   /// One record by its UUID: `getHealthDataByUUID`.
   lookup('Lookup', Icons.fingerprint),
 
-  /// What changed in Health Connect or HealthKit since a token was made: `getChangesToken` and `getChanges`.
+  /// What changed in Health Connect since a token was made: `getChangesToken` and `getChanges` (Android).
   changes('Changes', Icons.sync);
 
   const ReadSection(this.label, this.icon);

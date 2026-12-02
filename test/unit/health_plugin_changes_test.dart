@@ -60,15 +60,12 @@ void main() {
       expect(response.deletedRecordIds, ['deleted-record-1']);
     });
 
-    test('getChangesToken and getChanges call the platform on iOS', () async {
+    test('getChangesToken and getChanges return null on iOS, without a platform call', () async {
       final health = HealthOnIOS();
-      ctx.channel.when('getChangesToken', 'ios1:token');
-      ctx.channel.when('getChanges', HealthFixtures.changesResponse());
 
-      expect(await health.getChangesToken(types: [HealthDataType.STEPS]), 'ios1:token');
-      final response = await health.getChanges(changesToken: 'ios1:token');
-      expect(response!.upsertedDataPoints, hasLength(1));
-      expect(response.deletedRecordIds, ['deleted-record-1']);
+      expect(await health.getChangesToken(types: [HealthDataType.STEPS]), isNull);
+      expect(await health.getChanges(changesToken: 'token-1'), isNull);
+      expect(ctx.channel.calls, isEmpty);
     });
   });
 }

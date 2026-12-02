@@ -93,6 +93,89 @@ class HealthMedications {
         result(Self.notSupported())
     }
 
+    /// Replies a token for getMedicationDosesChanges, which returns the dose events added and deleted
+    /// after this call. A predicate no sample matches returns no samples but the current anchor.
+    func getMedicationDosesChangesToken(result: @escaping FlutterResult) {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let nothing = HKQuery.predicateForSamples(withStart: Date.distantFuture, end: nil, options: [])
+            let query = HKAnchoredObjectQuery(
+                type: HKObjectType.medicationDoseEventType(), predicate: nothing, anchor: nil,
+                limit: HKObjectQueryNoLimit
+            ) { _, _, _, anchor, error in
+                if let error {
+                    result(HealthUtilities.flutterError(for: error, operation: "creating a dose changes token"))
+                } else if let anchor, let token = DoseChangesToken.encode(anchor) {
+                    result(token)
+                } else {
+                    // Without an anchor the token would return every dose ever logged.
+                    result(FlutterError(code: "HEALTH_ERROR", message: "HealthKit returned no anchor", details: nil))
+                }
+            }
+            healthStore.execute(query)
+            return
+        }
+        #endif
+        result(Self.notSupported())
+    }
+
+    /// Replies the dose events added and deleted since 'changesToken', in the shape of Health
+    /// Connect's getChanges: ['changes': [...], 'nextChangesToken': token, 'hasMore': bool,
+    /// 'changesTokenExpired': bool]. At most 'pageSize' changes per call; 'hasMore' says to call again
+    /// with the next token. A dose edited in the Health app comes back as the deletion of the old
+    /// sample and a new sample with a new uuid. Replies go out from HealthKit's queue.
+    func getMedicationDosesChanges(call: FlutterMethodCall, result: @escaping FlutterResult) {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            guard let arguments = call.arguments as? NSDictionary,
+                  let tokenString = arguments["changesToken"] as? String
+            else {
+                result(FlutterError(
+                    code: "INVALID_ARGUMENT", message: "Missing required changesToken argument", details: nil
+                ))
+                return
+            }
+            let pageSize = min(max((arguments["pageSize"] as? NSNumber)?.intValue ?? 1000, 1), 50000)
+            guard let anchor = DoseChangesToken.decode(tokenString) else {
+                result([
+                    "changes": [Any](), "nextChangesToken": tokenString,
+                    "hasMore": false, "changesTokenExpired": true,
+                ] as [String: Any])
+                return
+            }
+            let query = HKAnchoredObjectQuery(
+                type: HKObjectType.medicationDoseEventType(), predicate: nil, anchor: anchor, limit: pageSize
+            ) { _, samplesOrNil, deletedOrNil, newAnchor, error in
+                if let error, !HealthUtilities.isNoData(error) {
+                    result(HealthUtilities.flutterError(for: error, operation: "getting dose changes"))
+                    return
+                }
+                let doses = (samplesOrNil ?? []).compactMap { $0 as? HKMedicationDoseEvent }
+                let deleted = deletedOrNil ?? []
+                var changes = [[String: Any]]()
+                for point in HealthMedications.doseEventDictionaries(doses) {
+                    changes.append([
+                        "type": "upsert", "dataTypeKey": HealthConstants.MEDICATION_DOSE_EVENT, "dataPoint": point,
+                    ])
+                }
+                for object in deleted {
+                    changes.append(["type": "delete", "recordId": "\(object.uuid)"])
+                }
+                result([
+                    "changes": changes,
+                    "nextChangesToken": newAnchor.flatMap { DoseChangesToken.encode($0) } ?? tokenString,
+                    // The limit counts samples and deleted objects together.
+                    "hasMore": (samplesOrNil?.count ?? 0) + deleted.count >= pageSize,
+                    "changesTokenExpired": false,
+                ] as [String: Any])
+            }
+            healthStore.execute(query)
+            return
+        }
+        #endif
+        result(Self.notSupported())
+    }
+
     private static func notSupported() -> FlutterError {
         FlutterError(
             code: "NOT_SUPPORTED",
@@ -213,4 +296,26 @@ class HealthMedications {
         }
     }
     #endif
+}
+
+/// A token for getMedicationDosesChanges: "dose1:" and the base64 archived HKQueryAnchor of the dose
+/// events.
+enum DoseChangesToken {
+    private static let prefix = "dose1:"
+
+    static func encode(_ anchor: HKQueryAnchor) -> String? {
+        guard let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
+        else {
+            return nil
+        }
+        return prefix + data.base64EncodedString()
+    }
+
+    /// The anchor [token] holds, or nil when it is malformed.
+    static func decode(_ token: String) -> HKQueryAnchor? {
+        guard token.hasPrefix(prefix), let data = Data(base64Encoded: String(token.dropFirst(prefix.count))) else {
+            return nil
+        }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+    }
 }

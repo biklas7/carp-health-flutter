@@ -1,25 +1,17 @@
 part of '../../health.dart';
 
-/// Part of [Health]: tracking the changes in Health Connect or HealthKit with
-/// a changes token.
+/// Part of [Health]: tracking the changes in Health Connect with a changes
+/// token. Android only.
 // ignore: library_private_types_in_public_api
 mixin HealthChangeTracking on _HealthReadSupport {
-  /// Create a changes token for the provided [types]: [getChanges] returns
-  /// what changes after this call.
+  /// Create a Health Connect changes token for the provided [types].
   ///
-  /// On Android this is a Health Connect changes token. On iOS it holds a
-  /// HealthKit anchor per type, and the values of a type are read in its
-  /// default unit ([dataTypeToUnit]). Throws a [HealthPlatformException] if
-  /// Health Connect or HealthKit reports an error, for example
-  /// [HealthErrorCode.rateLimitExceeded] when the Health Connect API quota is
-  /// used up, or [HealthErrorCode.notSupported] for a type this device does not
-  /// have or that cannot be tracked on iOS: a characteristic, or [HealthDataType.NUTRITION].
-  ///
-  /// The token only covers what changes after this call. To sync from an
-  /// earlier date without a gap, make the token first, then read the earlier
-  /// data, and drop what the app already has by uuid. Returns null only if the
-  /// platform replies without a token.
+  /// Android only: returns null on iOS. Throws a [HealthPlatformException] if
+  /// Health Connect reports an error, for example
+  /// [HealthErrorCode.rateLimitExceeded] when its API quota is used up.
   Future<String?> getChangesToken({required List<HealthDataType> types}) async {
+    if (platformType == HealthPlatformType.appleHealth) return null;
+
     await _checkIfHealthConnectAvailableOnAndroid();
     if (types.isEmpty) {
       throw ArgumentError('The list of [types] must not be empty.');
@@ -37,34 +29,15 @@ mixin HealthChangeTracking on _HealthReadSupport {
       }
     }
 
-    return _invoke<String>('getChangesToken', {
-      'types': normalizedTypes.map((type) => type.name).toList(),
-      if (platformType == HealthPlatformType.appleHealth)
-        'units': normalizedTypes.map((type) => dataTypeToUnit[type]?.name).toList(),
-    });
+    return _invoke<String>('getChangesToken', {'types': normalizedTypes.map((type) => type.name).toList()});
   }
 
   /// Fetch the next page of changes for a previously created token.
   ///
-  /// Throws a [HealthPlatformException] if Health Connect or HealthKit reports
-  /// an error, for example [HealthErrorCode.rateLimitExceeded] when the Health
-  /// Connect API quota is used up; try again later with the same token.
-  ///
-  /// On iOS, each type returns at most [Health.pageSize] changes per call, and
-  /// [HealthChangesResponse.hasMore] says to call again with
-  /// [HealthChangesResponse.nextChangesToken]. A sample edited in HealthKit
-  /// comes back as the deletion of the old sample and an upsert of the new
-  /// one, which has a new uuid. With [includeSelf] false, samples this app
-  /// wrote are left out; deletions are always included, since HealthKit does
-  /// not say which app wrote a deleted sample. On iOS a token only returns
-  /// data that was readable when it was made or that is added later: after
-  /// read access is granted for more data, read it again and make a new token.
-  /// HealthKit may also drop the record of old deletions, so poll regularly.
-  /// Types that share one HealthKit type, such as the sleep stages or the
-  /// headache severities, also report the deletions of each other's samples,
-  /// as a deletion does not say which of them it was.
-  ///
-  /// Returns null only if the platform replies without a response.
+  /// Android only: returns null on iOS. Throws a [HealthPlatformException] if
+  /// Health Connect reports an error, for example
+  /// [HealthErrorCode.rateLimitExceeded] when its API quota is used up; try
+  /// again later with the same token.
   ///
   /// [HealthChangesResponse.changesTokenExpired] means the token can no longer
   /// be used: read the data since your last sync (for example with
@@ -73,6 +46,8 @@ mixin HealthChangeTracking on _HealthReadSupport {
   /// large ("Too many records in the cursor"), so poll often enough to keep the
   /// batches small.
   Future<HealthChangesResponse?> getChanges({required String changesToken, bool includeSelf = false}) async {
+    if (platformType == HealthPlatformType.appleHealth) return null;
+
     final mode = isolateMode;
     await _checkIfHealthConnectAvailableOnAndroid();
     if (changesToken.isEmpty) {
@@ -82,11 +57,7 @@ mixin HealthChangeTracking on _HealthReadSupport {
     try {
       return await _invokeAndParse(
         'getChanges',
-        {
-          'changesToken': changesToken,
-          'includeSelf': includeSelf,
-          if (platformType == HealthPlatformType.appleHealth) 'pageSize': pageSize,
-        },
+        {'changesToken': changesToken, 'includeSelf': includeSelf},
         _parseChanges,
         _ParseRequest(null, null, await _resolveDeviceId()),
         mode,
@@ -106,8 +77,6 @@ mixin HealthChangeTracking on _HealthReadSupport {
 
   List<HealthDataType> _normalizeTypesForChanges(List<HealthDataType> types) {
     final normalized = List<HealthDataType>.from(types, growable: true);
-    // HealthKit stores BMI, so only Health Connect derives it from weight and height.
-    if (platformType == HealthPlatformType.appleHealth) return normalized.toSet().toList();
 
     final bmiIndex = normalized.indexOf(HealthDataType.BODY_MASS_INDEX);
     if (bmiIndex != -1) {

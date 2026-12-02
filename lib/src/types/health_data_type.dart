@@ -308,7 +308,7 @@ enum HealthDataType {
   /// the app) for it: a [Health.requestAuthorization] for this type alone
   /// returns false. [Health.getMedications] lists the medications the person
   /// shared. Read doses with [Health.getHealthDataFromTypes] or track them with
-  /// [Health.getChangesToken] and [Health.getChanges].
+  /// [Health.getMedicationDosesChangesToken] and [Health.getMedicationDosesChanges].
   MEDICATION_DOSE_EVENT,
 
   // Health Connect
